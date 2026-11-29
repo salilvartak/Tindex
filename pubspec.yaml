@@ -36,7 +36,6 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^3.5.0
-  flutter_card_swiper: ^7.2.0
   http: ^1.6.0
   xml: ^7.1.0
   drift: ^2.35.4
@@ -69,6 +68,22 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter-latin-400-normal.ttf
+          weight: 400
+        - asset: assets/fonts/inter-latin-500-normal.ttf
+          weight: 500
+        - asset: assets/fonts/inter-latin-600-normal.ttf
+          weight: 600
+    - family: SpaceGrotesk
+      fonts:
+        - asset: assets/fonts/space-grotesk-latin-500-normal.ttf
+          weight: 500
+        - asset: assets/fonts/space-grotesk-latin-700-normal.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:
