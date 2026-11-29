@@ -46,9 +46,9 @@ Sources are listed in `lib/data/sources.dart` (one line each). Every refresh:
 
 ## Status
 
-Milestones 1 to 3 are done: all screens, the swipe deck, light and dark themes, real stories from
+Milestones 1 to 4 are done: all screens, the swipe deck, light and dark themes, real stories from
 BBC News, The Guardian, NPR, Al Jazeera, Ars Technica, The Verge and Hacker News, and everything the
-app learns or you choose is saved on the phone.
+app learns or you choose is saved on the phone, and the unseen stories are ordered by what you like.
 Sign-in buttons are placeholders that continue without an account.
 
 | Milestone | State |
@@ -57,8 +57,8 @@ Sign-in buttons are placeholders that continue without an account.
 | 2. Real content: RSS + Hacker News fetch, parse, dedupe, cache | Done |
 | 3. Storage: database for saved stories, seen items, taste, settings | Done |
 
-| 4. Ranking from taste + "Surprise me" exploration | Next |
-| 5. Accounts / sync (e.g. Firebase), notifications, icon | |
+| 4. Ranking from taste + "Surprise me" exploration | Done |
+| 5. Accounts / sync (e.g. Firebase), notifications, icon | Next (see `docs/GOOGLE_SIGN_IN.md`) |
 
 ## Layout
 
@@ -66,7 +66,7 @@ Sign-in buttons are placeholders that continue without an account.
 lib/core      theme tokens (light/dark), shared widgets, sample data
 lib/data      sources list, RSS/Atom parser, Hacker News, repository, feed cache, topic matching,
              db/ (SQLite tables) and store.dart (loading and saving)
-lib/domain    FeedItem, DeckNotifier (all deck state), FeedController (fetching), app settings
+lib/domain    FeedItem, DeckNotifier (all deck state), ranker (taste scoring), FeedController (fetching), app settings
 lib/features  onboarding (sign in, topics), deck, article, saved, profile, shell (pill nav)
 test          deck logic, swipe race scenarios, end-to-end flow on two screen sizes
 ```
@@ -103,6 +103,25 @@ during undo, undo spam, and disposing mid-animation.
     nothing touches state after the app is closed.
 
 `test/feed_controller_test.dart` and the last two tests in `test/swipe_deck_test.dart` cover these.
+
+## How stories are ordered (`lib/domain/ranker.dart`)
+
+Each unseen story gets a score: how much you like it plus how fresh it is.
+
+- **Topic and source:** likes add to a topic (and a little to its publisher), skips subtract half as much.
+  Hacker News counts as its own kind. The total is squashed, so a long streak of likes can't bury
+  everything else for good.
+- **Fresh stories** get a boost that fades over about a day, so with nothing learned yet the newest come first.
+- **Surprise me** (Settings, 0 to 40%): that share of stories you haven't shown interest in are picked
+  by a fixed pseudo-random draw and spread evenly through the list. A topic you love is never used as a
+  surprise. The draw is fixed while the app runs, so cards don't jump around, and changes on each launch.
+- **Race rules:** the ranker only reorders cards from the fourth unseen card onwards. The card you're
+  dragging, the one drawn beneath it, and every swiped card never move, so undo always finds its card.
+  Ranking is a pure function (same input, same output, in any order), so it's safe after every swipe,
+  every fetch and every change of the slider. `test/ranker_test.dart` includes a random stress test of
+  these rules.
+
+Not done yet: weights don't fade with time, so very old likes count as much as new ones.
 
 ## What is saved on the phone
 

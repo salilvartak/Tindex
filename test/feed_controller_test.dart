@@ -118,7 +118,7 @@ void main() {
     expect(container.read(feedProvider).loading, isFalse);
   });
 
-  test('new stories join the end; the card on top and the history do not move', () async {
+  test('new stories join the unseen part; the top card, the next two and the history do not move', () async {
     make(seed: sampleItems());
     await pumpEventQueue();
     final notifier = container.read(deckProvider.notifier);
@@ -131,8 +131,10 @@ void main() {
     expect(deck().current!.id, topBefore);
     expect(deck().index, 1);
     expect(deck().history, hasLength(1));
-    expect(deck().items.take(7).map((i) => i.id), ['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
-    expect(deck().items.skip(7).map((i) => i.id), ['n1', 'n2']);
+    // Swiped card plus the top card and the two behind it keep their places...
+    expect(deck().items.take(4).map((i) => i.id), ['s1', 's2', 's3', 's4']);
+    // ...and everything after them is the old unseen stories plus the new ones, in ranked order.
+    expect(deck().items.skip(4).map((i) => i.id), unorderedEquals(['s5', 's6', 's7', 'n1', 'n2']));
     notifier.undo(); // undo still lands on the right card
     expect(deck().current!.id, 's1');
   });

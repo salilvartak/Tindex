@@ -66,6 +66,7 @@ class FeedController extends Notifier<FeedState> {
       if (remaining < kTopUpBelow) topUp();
     });
     ref.listen(settingsProvider.select((s) => s.disabledSources), _onSourcesChanged);
+    ref.listen(settingsProvider.select((s) => s.explorePercent), (_, _) => ref.read(deckProvider.notifier).rerank());
     Future.microtask(_start);
     return const FeedState();
   }

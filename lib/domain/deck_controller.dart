@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/store.dart';
+import 'app_state.dart';
 import 'feed_item.dart';
+import 'ranker.dart';
 import 'swipe_action.dart';
 
 export 'swipe_action.dart';
@@ -12,6 +15,17 @@ export 'swipe_action.dart';
 /// Cards the deck starts with. Empty in the app (real stories arrive from the
 /// feeds); tests override it with sample cards.
 final seedItemsProvider = Provider<List<FeedItem>>((_) => const []);
+
+/// Turn the taste-based ordering off (tests that need a fixed order).
+final rankingEnabledProvider = Provider<bool>((_) => true);
+
+/// Decides which stories fill the Surprise-me slots. New every app start, so a
+/// different mix each day, but fixed while the app runs (the order doesn't jitter).
+final rankSeedProvider = Provider<int>((_) => DateTime.now().microsecondsSinceEpoch & 0x7FFFFFFF);
+
+/// The top card and this many after it are never reordered. The next card is
+/// drawn underneath the top one, so it must not change while you're swiping.
+const kLockedCards = 3;
 
 @immutable
 class SwipeRecord {
@@ -93,6 +107,9 @@ class DeckState {
 ///   deck, and anything not shown yet may be removed, but the card on top
 ///   and every card already swiped stay where they are. A fetch finishing
 ///   mid-drag can't swap the card under your finger or break undo.
+/// * Ranking by taste only reorders stories from [kLockedCards] places after
+///   the top card onwards. The card under your finger, the one drawn beneath
+///   it, and every swiped card never move, so undo always finds its card.
 /// * Saving to disk never delays or reorders anything: each change is also
 ///   handed to the [AppStore], which writes them one at a time in the same
 ///   order. What was on screen is what ends up on disk, however fast you swipe.
@@ -140,6 +157,7 @@ class DeckNotifier extends Notifier<DeckState> {
       seenTitles: {...s.seenTitles, FeedItem.normalizeTitle(top.title)},
     );
     unawaited(_store.recordSwipe(top, action, delta, addSaved: addSaved));
+    rerank();
     return true;
   }
 
@@ -158,6 +176,7 @@ class DeckNotifier extends Notifier<DeckState> {
       seenTitles: {...s.seenTitles}..remove(FeedItem.normalizeTitle(last.item.title)),
     );
     unawaited(_store.undoSwipe(last.item, last.tasteDelta, removeSaved: removeSaved));
+    rerank();
     return last.item;
   }
 
@@ -174,7 +193,35 @@ class DeckNotifier extends Notifier<DeckState> {
     }
     if (fresh.isEmpty) return 0;
     state = s.copyWith(items: List.unmodifiable([...s.items, ...fresh]));
+    rerank();
     return fresh.length;
+  }
+
+  /// Puts the stories you haven't seen yet in the order you're most likely to
+  /// enjoy them, with a few "Surprise me" picks mixed in. Cheap, and safe to
+  /// call at any time: it never moves the first [kLockedCards] unseen cards or
+  /// anything already swiped.
+  void rerank({DateTime? now}) {
+    if (!ref.read(rankingEnabledProvider)) return;
+    final s = state;
+    final from = math.min(s.items.length, s.index + kLockedCards);
+    if (s.items.length - from < 2) return;
+    final ranked = rank(
+      s.items.sublist(from),
+      taste: s.taste,
+      explorePercent: ref.read(settingsProvider).explorePercent,
+      seed: ref.read(rankSeedProvider),
+      now: now ?? DateTime.now(),
+    );
+    var same = true;
+    for (var i = 0; i < ranked.length; i++) {
+      if (ranked[i].id != s.items[from + i].id) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
+    state = s.copyWith(items: List.unmodifiable([...s.items.take(from), ...ranked]));
   }
 
   /// Drops stories that haven't been shown yet and match [test] (for example
