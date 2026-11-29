@@ -1,6 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tindex/core/sample_data.dart';
+import 'package:tindex/data/feed_cache.dart';
+import 'package:tindex/data/feed_repository.dart';
+import 'package:tindex/data/providers.dart';
+import 'package:tindex/domain/deck_controller.dart';
 import 'package:tindex/main.dart';
 
 void main() {
@@ -8,7 +15,17 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const ProviderScope(child: TindexApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          seedItemsProvider.overrideWithValue(sampleItems()),
+          feedCacheProvider.overrideWithValue(MemoryFeedCache()),
+          // No real network in tests: every source answers "empty".
+          feedRepositoryProvider.overrideWithValue(FeedRepository(MockClient((_) async => http.Response('', 500)))),
+        ],
+        child: const TindexApp(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // Sign in → skip

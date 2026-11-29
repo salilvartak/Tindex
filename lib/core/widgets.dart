@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
@@ -50,7 +51,10 @@ class CategoryChip extends StatelessWidget {
 }
 
 class ImagePlaceholder extends StatelessWidget {
-  const ImagePlaceholder({super.key});
+  const ImagePlaceholder({super.key, this.label = false});
+
+  /// Shows the words "Article image" under the icon (design mock-ups only).
+  final bool label;
 
   @override
   Widget build(BuildContext context) {
@@ -61,12 +65,38 @@ class ImagePlaceholder extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(Icons.image_outlined, size: 36, color: c.faint),
-          const SizedBox(height: 8),
-          Text(
-            'Article image',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.faint),
-          ),
+          if (label) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Article image',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.faint),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// A story's picture, with the placeholder while it loads or if it can't.
+class StoryImage extends StatelessWidget {
+  const StoryImage({super.key, required this.url});
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = url;
+    if (u == null) return const ImagePlaceholder();
+    return ExcludeSemantics(
+      child: CachedNetworkImage(
+        imageUrl: u,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        memCacheWidth: 900,
+        fadeInDuration: const Duration(milliseconds: 150),
+        placeholder: (_, _) => const ImagePlaceholder(),
+        errorWidget: (_, _, _) => const ImagePlaceholder(),
       ),
     );
   }

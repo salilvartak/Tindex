@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tindex/core/sample_data.dart';
 import 'package:tindex/domain/deck_controller.dart';
 
 void main() {
@@ -7,7 +8,7 @@ void main() {
   DeckNotifier deck() => container.read(deckProvider.notifier);
   DeckState state() => container.read(deckProvider);
 
-  setUp(() => container = ProviderContainer());
+  setUp(() => container = ProviderContainer(overrides: [seedItemsProvider.overrideWithValue(sampleItems())]));
   tearDown(() => container.dispose());
 
   test('a card can only be swiped once (duplicate swipe is ignored)', () {

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tindex/core/sample_data.dart';
 import 'package:tindex/core/theme.dart';
 import 'package:tindex/domain/deck_controller.dart';
 import 'package:tindex/domain/feed_item.dart';
@@ -18,7 +19,7 @@ void main() {
     tester.view.physicalSize = const Size(420, 760);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    container = ProviderContainer();
+    container = ProviderContainer(overrides: [seedItemsProvider.overrideWithValue(sampleItems())]);
     addTearDown(container.dispose);
     opened = [];
     await tester.pumpWidget(
@@ -131,5 +132,68 @@ void main() {
     expect(state().index, 0);
     expect(state().current!.id, 's1');
     expect(deckState(tester).ghostCount, 0);
+  });
+
+  testWidgets('stories arriving from the network mid-drag do not disturb the swipe', (tester) async {
+    await pumpDeck(tester);
+    final drag = await tester.startGesture(tester.getCenter(card('s1')));
+    await drag.moveBy(const Offset(60, 0));
+    await tester.pump();
+
+    // A fetch finishes while the finger is still down.
+    final extra = sampleItems()
+        .take(2)
+        .map(
+          (i) => FeedItem(
+            id: 'net-${i.id}',
+            kind: i.kind,
+            title: 'Network ${i.title}',
+            feed: i.feed,
+            source: i.source,
+            url: 'https://example.com/net-${i.id}',
+            publishedAt: i.publishedAt,
+          ),
+        );
+    expect(container.read(deckProvider.notifier).appendFresh(extra), 2);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('card-s1')), findsOneWidget); // same card still under the finger
+
+    await drag.moveBy(const Offset(250, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(state().history.map((r) => r.item.id), ['s1']);
+    expect(state().current!.id, 's2');
+    expect(state().items, hasLength(9));
+  });
+
+  testWidgets('new stories turn the "all caught up" screen back into cards', (tester) async {
+    await pumpDeck(tester);
+    final notifier = container.read(deckProvider.notifier);
+    for (final item in sampleItems()) {
+      notifier.swipe(item.id, SwipeAction.skip);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text("You're all caught up"), findsOneWidget);
+
+    notifier.appendFresh([
+      FeedItem(
+        id: 'fresh',
+        kind: ItemKind.news,
+        title: 'Fresh story',
+        feed: 'BBC News',
+        source: 'BBC News',
+        url: 'https://example.com/fresh',
+        publishedAt: DateTime.now(),
+        category: 'World',
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text("You're all caught up"), findsNothing);
+    expect(find.text('Fresh story'), findsOneWidget);
+    await tester.fling(card('fresh'), const Offset(300, 0), 2000);
+    await tester.pumpAndSettle();
+    expect(state().history.last.item.id, 'fresh');
   });
 }

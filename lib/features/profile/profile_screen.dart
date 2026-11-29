@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../data/sources.dart';
 import '../../core/widgets.dart';
 import '../../domain/app_state.dart';
 import '../../domain/deck_controller.dart';
@@ -36,7 +37,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final less = topics.reversed.where((e) => e.value < 0).take(4).toList();
     final maxW = more.isEmpty ? 1.0 : more.first.value;
 
-    final onCount = kSources.length - settings.disabledSources.length;
+    final onCount = kFeedSources.length - settings.disabledSources.length;
 
     return SafeArea(
       bottom: false,
@@ -238,7 +239,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 'Sources',
                                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.ink),
                               ),
-                              Text('$onCount of ${kSources.length} on', style: TextStyle(fontSize: 12, color: c.muted)),
+                              Text(
+                                '$onCount of ${kFeedSources.length} on',
+                                style: TextStyle(fontSize: 12, color: c.muted),
+                              ),
                             ],
                           ),
                         ),
@@ -252,7 +256,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 if (_showSources)
-                  for (final (name, kind) in kSources)
+                  for (final FeedSource(:name, kindLabel: kind) in kFeedSources)
                     Container(
                       constraints: const BoxConstraints(minHeight: 50),
                       padding: const EdgeInsets.only(left: 12),

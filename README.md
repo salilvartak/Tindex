@@ -23,16 +23,38 @@ flutter run
 flutter test
 ```
 
+```bash
+TINDEX_LIVE=1 flutter test test/live_smoke_test.dart   # optional: fetches the real feeds
+```
+
+## Where stories come from
+
+Sources are listed in `lib/data/sources.dart` (one line each). Every refresh:
+
+1. All enabled sources are fetched at the same time. One that fails (timeout, 403, bad XML) is reported
+   and skipped; the rest still load.
+2. RSS and Atom are parsed (`feed_parser.dart`): HTML and entities cleaned, images found from
+   `media:content`, `media:thumbnail`, enclosures or the story body, dates read in both formats,
+   links made `https`. Hacker News comes from its official API (`hn_service.dart`).
+3. Stories are matched to the onboarding topics by keyword (`topics.dart`), so likes teach the model
+   about topics.
+4. Results are merged one-from-each-source in turn, with duplicates removed by link and by headline,
+   and anything over a week old dropped (`feed_repository.dart`).
+5. They are added to the end of the deck and saved to a JSON cache so the next launch opens instantly
+   and works offline. When fewer than 10 cards remain, the app refreshes in the background (at most
+   every 2 minutes).
+
 ## Status
 
-Milestone 1 is done: all screens from the design, working swipe deck, light and dark themes, with sample cards.
+Milestones 1 and 2 are done: all screens, the swipe deck, light and dark themes, and real stories from
+BBC News, The Guardian, NPR, Al Jazeera, Ars Technica, The Verge and Hacker News.
 Sign-in buttons are placeholders that continue without an account.
 
 | Milestone | State |
 |---|---|
 | 1. Swipe UI, all screens, themes | Done |
-| 2. Real content: RSS + Hacker News fetch, parse, dedupe, cache | Next |
-| 3. Storage: database for saved stories, seen items, taste | |
+| 2. Real content: RSS + Hacker News fetch, parse, dedupe, cache | Done |
+| 3. Storage: database for saved stories, seen items, taste | Next |
 | 4. Ranking from taste + "Surprise me" exploration | |
 | 5. Accounts / sync (e.g. Firebase), notifications, icon | |
 
@@ -40,7 +62,8 @@ Sign-in buttons are placeholders that continue without an account.
 
 ```
 lib/core      theme tokens (light/dark), shared widgets, sample data
-lib/domain    FeedItem, DeckNotifier (all deck state), app settings
+lib/data      sources list, RSS/Atom parser, Hacker News, repository, cache, topic matching
+lib/domain    FeedItem, DeckNotifier (all deck state), FeedController (fetching), app settings
 lib/features  onboarding (sign in, topics), deck, article, saved, profile, shell (pill nav)
 test          deck logic, swipe race scenarios, end-to-end flow on two screen sizes
 ```
@@ -65,8 +88,18 @@ The swipe is written by hand (no swipe library) so these rules can be enforced:
 `test/swipe_deck_test.dart` covers these: two fast flings, undo mid-flight, a drag still in progress
 during undo, undo spam, and disposing mid-animation.
 
-When real feeds arrive (milestone 2), new cards will only be appended after the current position, and
-each fetch carries a request number so an older, slower response can't overwrite a newer one.
+### Fetching, same idea (`lib/domain/feed_controller.dart`)
+
+7. New stories are only ever **added at the end** of the deck, so a fetch finishing mid-drag can't change
+   the card under your finger or break undo.
+8. **Every fetch has a number**, and only the newest one's result counts, so a slow old response can't
+   overwrite a newer one.
+9. Results are filtered by the sources that are on **now**, so switching a source off mid-fetch can't
+   bring it back. Turning one on starts a new fetch.
+10. The cache is shown at start-up only if no fresh fetch has landed yet, cache writes are queued, and
+    nothing touches state after the app is closed.
+
+`test/feed_controller_test.dart` and the last two tests in `test/swipe_deck_test.dart` cover these.
 
 ## Fonts
 

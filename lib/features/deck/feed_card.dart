@@ -78,7 +78,7 @@ class _NewsBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Expanded(flex: 44, child: ImagePlaceholder()),
+        Expanded(flex: 44, child: StoryImage(url: item.imageUrl)),
         Expanded(
           flex: 56,
           child: Padding(

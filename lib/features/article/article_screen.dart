@@ -24,8 +24,18 @@ class ArticleScreen extends ConsumerWidget {
   const ArticleScreen({super.key, required this.item});
   final FeedItem item;
 
-  Future<void> _openSource(BuildContext context) async {
-    final ok = await launchUrl(Uri.parse(item.url), mode: LaunchMode.inAppBrowserView);
+  Future<void> _openSource(BuildContext context, [String? url]) async {
+    final uri = Uri.tryParse(url ?? item.url);
+    var ok = false;
+    if (uri != null) {
+      try {
+        ok = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+        // Some phones have no in-app browser; hand the link to the default browser instead.
+        if (!ok) ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        ok = false;
+      }
+    }
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the page')));
     }
@@ -87,7 +97,13 @@ class ArticleScreen extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: item.isHN ? _HnArticle(item: item, onOpen: () => _openSource(context)) : _NewsArticle(item: item),
+              child: item.isHN
+                  ? _HnArticle(
+                      item: item,
+                      onOpen: () => _openSource(context),
+                      onDiscussion: () => _openSource(context, item.discussionUrl),
+                    )
+                  : _NewsArticle(item: item),
             ),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -142,7 +158,7 @@ class _NewsArticle extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        const SizedBox(height: 220, child: ImagePlaceholder()),
+        SizedBox(height: 220, child: StoryImage(url: item.imageUrl)),
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 22, 22, 32),
           child: Column(
@@ -187,9 +203,10 @@ class _NewsArticle extends StatelessWidget {
 }
 
 class _HnArticle extends StatelessWidget {
-  const _HnArticle({required this.item, required this.onOpen});
+  const _HnArticle({required this.item, required this.onOpen, required this.onDiscussion});
   final FeedItem item;
   final VoidCallback onOpen;
+  final VoidCallback onDiscussion;
 
   @override
   Widget build(BuildContext context) {
@@ -230,7 +247,7 @@ class _HnArticle extends StatelessWidget {
         const SizedBox(height: 24),
         PillButton(label: 'Open link', trailingIcon: Icons.north_east_rounded, onPressed: onOpen, height: 52),
         const SizedBox(height: 10),
-        PillButton(label: 'View discussion', filled: false, onPressed: onOpen, height: 52),
+        PillButton(label: 'View discussion', filled: false, onPressed: onDiscussion, height: 52),
       ],
     );
   }

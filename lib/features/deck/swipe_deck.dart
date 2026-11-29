@@ -27,9 +27,20 @@ import 'feed_card.dart';
 /// 5. Ghost controllers are disposed after the frame that stops drawing
 ///    them, and all of them are disposed with the widget.
 class SwipeDeck extends ConsumerStatefulWidget {
-  const SwipeDeck({super.key, required this.onOpen, this.onAction, this.onUndo});
+  const SwipeDeck({
+    super.key,
+    required this.onOpen,
+    this.onAction,
+    this.onUndo,
+    this.onRefresh,
+    this.refreshing = false,
+  });
 
   final ValueChanged<FeedItem> onOpen;
+
+  /// Asks for new stories from the "all caught up" screen.
+  final VoidCallback? onRefresh;
+  final bool refreshing;
   final ValueChanged<SwipeAction>? onAction;
 
   /// Called with true if a card came back, false if there was nothing to undo.
@@ -251,7 +262,7 @@ class SwipeDeckState extends ConsumerState<SwipeDeck> with TickerProviderStateMi
                 top: 0,
                 right: 0,
                 bottom: _overhang,
-                child: _CaughtUp(onRestart: ref.read(deckProvider.notifier).restart),
+                child: _CaughtUp(onRefresh: widget.onRefresh, refreshing: widget.refreshing),
               ),
             if (next != null)
               Positioned(
@@ -378,8 +389,9 @@ class _UndoButton extends StatelessWidget {
 }
 
 class _CaughtUp extends StatelessWidget {
-  const _CaughtUp({required this.onRestart});
-  final VoidCallback onRestart;
+  const _CaughtUp({required this.onRefresh, required this.refreshing});
+  final VoidCallback? onRefresh;
+  final bool refreshing;
 
   @override
   Widget build(BuildContext context) {
@@ -403,21 +415,23 @@ class _CaughtUp extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'New stories arrive every few minutes. Come back soon, or go through these again.',
+              'New stories arrive every few minutes. Check again, or come back soon.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 15, height: 1.5, color: c.muted),
             ),
             const SizedBox(height: 18),
             TextButton(
-              onPressed: onRestart,
+              onPressed: refreshing ? null : onRefresh,
               style: TextButton.styleFrom(
                 backgroundColor: c.ink,
                 foregroundColor: c.onInk,
-                minimumSize: const Size(140, 48),
+                disabledBackgroundColor: c.border,
+                disabledForegroundColor: c.muted,
+                minimumSize: const Size(190, 48),
                 shape: const StadiumBorder(),
                 textStyle: const TextStyle(fontFamily: kBody, fontSize: 15, fontWeight: FontWeight.w600),
               ),
-              child: const Text('Start over'),
+              child: Text(refreshing ? 'Checking…' : 'Check for new stories'),
             ),
           ],
         ),

@@ -8,6 +8,7 @@ List<FeedItem> sampleItems([DateTime? now]) {
     FeedItem(
       id: 's1',
       kind: ItemKind.news,
+      feed: 'Sample feed',
       category: 'World',
       source: 'Sample source',
       url: 'https://example.com/erosion',
@@ -20,6 +21,7 @@ List<FeedItem> sampleItems([DateTime? now]) {
     FeedItem(
       id: 's2',
       kind: ItemKind.hn,
+      feed: 'Hacker News',
       source: 'github.com',
       url: 'https://example.com/notes',
       publishedAt: t.subtract(const Duration(minutes: 45)),
@@ -28,6 +30,7 @@ List<FeedItem> sampleItems([DateTime? now]) {
     FeedItem(
       id: 's3',
       kind: ItemKind.news,
+      feed: 'Sample feed',
       category: 'Science',
       source: 'Sample source',
       url: 'https://example.com/bees',
@@ -40,6 +43,7 @@ List<FeedItem> sampleItems([DateTime? now]) {
     FeedItem(
       id: 's4',
       kind: ItemKind.news,
+      feed: 'Sample feed',
       category: 'Tech',
       source: 'Sample source',
       url: 'https://example.com/batteries',
@@ -52,6 +56,7 @@ List<FeedItem> sampleItems([DateTime? now]) {
     FeedItem(
       id: 's5',
       kind: ItemKind.hn,
+      feed: 'Hacker News',
       source: 'example.dev',
       url: 'https://example.com/ask',
       publishedAt: t.subtract(const Duration(hours: 1)),
@@ -60,6 +65,7 @@ List<FeedItem> sampleItems([DateTime? now]) {
     FeedItem(
       id: 's6',
       kind: ItemKind.news,
+      feed: 'Sample feed',
       category: 'Business',
       source: 'Sample source',
       url: 'https://example.com/cafes',
@@ -72,6 +78,7 @@ List<FeedItem> sampleItems([DateTime? now]) {
     FeedItem(
       id: 's7',
       kind: ItemKind.news,
+      feed: 'Sample feed',
       category: 'Climate',
       source: 'Sample source',
       url: 'https://example.com/pavements',

@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/sample_data.dart';
 import 'feed_item.dart';
 
 enum SwipeAction { like, skip, save }
@@ -9,6 +8,10 @@ enum SwipeAction { like, skip, save }
 /// How much each action moves the taste weights.
 /// Likes and skips train the recommendations; saving only bookmarks.
 const Map<SwipeAction, double> kTasteStep = {SwipeAction.like: 1.0, SwipeAction.skip: -0.5, SwipeAction.save: 0.0};
+
+/// Cards the deck starts with. Empty in the app (real stories arrive from the
+/// feeds); tests override it with sample cards.
+final seedItemsProvider = Provider<List<FeedItem>>((_) => const []);
 
 @immutable
 class SwipeRecord {
@@ -47,14 +50,19 @@ class DeckState {
   bool isSaved(String id) => saved.any((s) => s.id == id);
   int count(SwipeAction a) => history.where((r) => r.action == a).length;
 
-  DeckState copyWith({int? index, List<SwipeRecord>? history, List<FeedItem>? saved, Map<String, double>? taste}) =>
-      DeckState(
-        items: items,
-        index: index ?? this.index,
-        history: history ?? this.history,
-        saved: saved ?? this.saved,
-        taste: taste ?? this.taste,
-      );
+  DeckState copyWith({
+    List<FeedItem>? items,
+    int? index,
+    List<SwipeRecord>? history,
+    List<FeedItem>? saved,
+    Map<String, double>? taste,
+  }) => DeckState(
+    items: items ?? this.items,
+    index: index ?? this.index,
+    history: history ?? this.history,
+    saved: saved ?? this.saved,
+    taste: taste ?? this.taste,
+  );
 }
 
 /// All deck mutations go through here and are synchronous.
@@ -67,9 +75,13 @@ class DeckState {
 /// * State is committed the moment a swipe is decided, never when the
 ///   fly-out animation finishes. The animation only draws a copy of the
 ///   card that left, so nothing waits on timers or animation callbacks.
+/// * New stories from the network are only ever added at the END of the
+///   deck, and anything not shown yet may be removed, but the card on top
+///   and every card already swiped stay where they are. A fetch finishing
+///   mid-drag can't swap the card under your finger or break undo.
 class DeckNotifier extends Notifier<DeckState> {
   @override
-  DeckState build() => DeckState.initial(sampleItems());
+  DeckState build() => DeckState.initial(ref.read(seedItemsProvider));
 
   /// Returns true if the swipe was applied.
   bool swipe(String itemId, SwipeAction action) {
@@ -113,6 +125,35 @@ class DeckNotifier extends Notifier<DeckState> {
     return last.item;
   }
 
+  /// Adds stories at the end of the deck, skipping any already in it (same id,
+  /// same link, or same headline), including ones already swiped.
+  /// Returns how many were added.
+  int appendFresh(Iterable<FeedItem> incoming) {
+    final s = state;
+    final ids = {for (final i in s.items) i.id, for (final i in s.saved) i.id};
+    final titles = {for (final i in s.items) FeedItem.normalizeTitle(i.title)};
+    final fresh = <FeedItem>[];
+    for (final item in incoming) {
+      if (ids.add(item.id) && titles.add(FeedItem.normalizeTitle(item.title))) fresh.add(item);
+    }
+    if (fresh.isEmpty) return 0;
+    state = s.copyWith(items: List.unmodifiable([...s.items, ...fresh]));
+    return fresh.length;
+  }
+
+  /// Drops stories that haven't been shown yet and match [test] (for example
+  /// when a source is turned off). The top card and everything behind it in
+  /// history are never touched.
+  void removeUpcoming(bool Function(FeedItem) test) {
+    final s = state;
+    final keep = s.index + 1; // the top card stays
+    if (s.items.length <= keep) return;
+    final upcoming = s.items.sublist(keep);
+    final kept = upcoming.where((i) => !test(i)).toList();
+    if (kept.length == upcoming.length) return;
+    state = s.copyWith(items: List.unmodifiable([...s.items.take(keep), ...kept]));
+  }
+
   /// Save / unsave from the article screen or the Saved list.
   void toggleSave(FeedItem item) {
     final s = state;
@@ -136,10 +177,6 @@ class DeckNotifier extends Notifier<DeckState> {
         for (final r in state.history) SwipeRecord(r.item, r.action, const {}, wasSavedBefore: r.wasSavedBefore),
       ],
     );
-  }
-
-  void restart() {
-    state = DeckState(items: state.items, index: 0, history: const [], saved: state.saved, taste: state.taste);
   }
 
   static Map<String, double> _apply(Map<String, double> base, Map<String, double> delta, int sign) {

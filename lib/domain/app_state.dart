@@ -26,16 +26,6 @@ extension TextSizeX on TextSize {
   };
 }
 
-const kSources = <(String, String)>[
-  ('BBC News', 'News · RSS'),
-  ('The Guardian', 'News · RSS'),
-  ('NPR', 'News · RSS'),
-  ('Al Jazeera', 'News · RSS'),
-  ('Ars Technica', 'Tech · RSS'),
-  ('The Verge', 'Tech · RSS'),
-  ('Hacker News', 'Tech · Top stories'),
-];
-
 @immutable
 class AppSettings {
   const AppSettings({
@@ -48,6 +38,8 @@ class AppSettings {
 
   final ThemeMode themeMode;
   final int explorePercent;
+
+  /// Names of feeds the user switched off (see `kFeedSources`).
   final Set<String> disabledSources;
   final bool dailyDigest;
   final TextSize textSize;
