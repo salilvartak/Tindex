@@ -5,8 +5,8 @@ Google sign-in on Android goes through Firebase Authentication. Steps 1 to 7 are
 
 ## 1. Decide the app ID (do this first)
 
-The app ID is currently `com.tindex.tindex`. Google ties sign-in to it, so changing it later means
-redoing the setup. If you want a different one (for example `com.yourname.tindex`), say so before step 3.
+The app ID is `com.salil.tindex`. Google ties sign-in to it, so changing it later means redoing the
+setup. Use exactly this ID in step 3.
 
 ## 2. Create a Firebase project
 
@@ -71,7 +71,6 @@ Firebase creates the Google Cloud project for you.
 
 ## Send me
 
-- The app ID, if you changed it.
 - `google-services.json` (paste it or put it at `android/app/google-services.json`).
 - Which key to sign with: the permanent release key (and how you want to hand it over), or the debug key
   for testing only.
