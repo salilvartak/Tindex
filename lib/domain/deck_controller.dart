@@ -1,13 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/store.dart';
 import 'feed_item.dart';
+import 'swipe_action.dart';
 
-enum SwipeAction { like, skip, save }
-
-/// How much each action moves the taste weights.
-/// Likes and skips train the recommendations; saving only bookmarks.
-const Map<SwipeAction, double> kTasteStep = {SwipeAction.like: 1.0, SwipeAction.skip: -0.5, SwipeAction.save: 0.0};
+export 'swipe_action.dart';
 
 /// Cards the deck starts with. Empty in the app (real stories arrive from the
 /// feeds); tests override it with sample cards.
@@ -30,6 +30,8 @@ class DeckState {
     required this.history,
     required this.saved,
     required this.taste,
+    this.seen = const {},
+    this.seenTitles = const {},
   });
 
   factory DeckState.initial(List<FeedItem> items) =>
@@ -37,18 +39,26 @@ class DeckState {
 
   final List<FeedItem> items;
   final int index;
+
+  /// This session's swipes, for undo.
   final List<SwipeRecord> history;
 
   /// Newest first.
   final List<FeedItem> saved;
   final Map<String, double> taste;
 
+  /// Every story ever swiped (this session and earlier ones): id → action.
+  final Map<String, SwipeAction> seen;
+  final Set<String> seenTitles;
+
   FeedItem? get current => index < items.length ? items[index] : null;
   FeedItem? get next => index + 1 < items.length ? items[index + 1] : null;
   int get remaining => items.length - index;
   bool get canUndo => history.isNotEmpty;
   bool isSaved(String id) => saved.any((s) => s.id == id);
-  int count(SwipeAction a) => history.where((r) => r.action == a).length;
+
+  int get swipedCount => seen.length;
+  int get likedCount => seen.values.where((a) => a == SwipeAction.like).length;
 
   DeckState copyWith({
     List<FeedItem>? items,
@@ -56,12 +66,16 @@ class DeckState {
     List<SwipeRecord>? history,
     List<FeedItem>? saved,
     Map<String, double>? taste,
+    Map<String, SwipeAction>? seen,
+    Set<String>? seenTitles,
   }) => DeckState(
     items: items ?? this.items,
     index: index ?? this.index,
     history: history ?? this.history,
     saved: saved ?? this.saved,
     taste: taste ?? this.taste,
+    seen: seen ?? this.seen,
+    seenTitles: seenTitles ?? this.seenTitles,
   );
 }
 
@@ -79,9 +93,25 @@ class DeckState {
 ///   deck, and anything not shown yet may be removed, but the card on top
 ///   and every card already swiped stay where they are. A fetch finishing
 ///   mid-drag can't swap the card under your finger or break undo.
+/// * Saving to disk never delays or reorders anything: each change is also
+///   handed to the [AppStore], which writes them one at a time in the same
+///   order. What was on screen is what ends up on disk, however fast you swipe.
 class DeckNotifier extends Notifier<DeckState> {
+  AppStore get _store => ref.read(storeProvider);
+
   @override
-  DeckState build() => DeckState.initial(ref.read(seedItemsProvider));
+  DeckState build() {
+    final snap = ref.read(snapshotProvider);
+    return DeckState(
+      items: List.unmodifiable(ref.read(seedItemsProvider)),
+      index: 0,
+      history: const [],
+      saved: snap.saved,
+      taste: snap.taste,
+      seen: snap.seen,
+      seenTitles: snap.seenTitles,
+    );
+  }
 
   /// Returns true if the swipe was applied.
   bool swipe(String itemId, SwipeAction action) {
@@ -97,15 +127,19 @@ class DeckNotifier extends Notifier<DeckState> {
       }
     }
     final wasSaved = s.isSaved(top.id);
+    final addSaved = action == SwipeAction.save && !wasSaved;
     state = s.copyWith(
       index: s.index + 1,
       history: [
         ...s.history,
         SwipeRecord(top, action, delta, wasSavedBefore: wasSaved),
       ],
-      saved: action == SwipeAction.save && !wasSaved ? [top, ...s.saved] : s.saved,
+      saved: addSaved ? [top, ...s.saved] : s.saved,
       taste: _apply(s.taste, delta, 1),
+      seen: {...s.seen, top.id: action},
+      seenTitles: {...s.seenTitles, FeedItem.normalizeTitle(top.title)},
     );
+    unawaited(_store.recordSwipe(top, action, delta, addSaved: addSaved));
     return true;
   }
 
@@ -114,24 +148,26 @@ class DeckNotifier extends Notifier<DeckState> {
     final s = state;
     if (s.history.isEmpty) return null;
     final last = s.history.last;
+    final removeSaved = last.action == SwipeAction.save && !last.wasSavedBefore;
     state = s.copyWith(
       index: s.index - 1,
       history: s.history.sublist(0, s.history.length - 1),
-      saved: last.action == SwipeAction.save && !last.wasSavedBefore
-          ? s.saved.where((i) => i.id != last.item.id).toList()
-          : s.saved,
+      saved: removeSaved ? s.saved.where((i) => i.id != last.item.id).toList() : s.saved,
       taste: _apply(s.taste, last.tasteDelta, -1),
+      seen: {...s.seen}..remove(last.item.id),
+      seenTitles: {...s.seenTitles}..remove(FeedItem.normalizeTitle(last.item.title)),
     );
+    unawaited(_store.undoSwipe(last.item, last.tasteDelta, removeSaved: removeSaved));
     return last.item;
   }
 
-  /// Adds stories at the end of the deck, skipping any already in it (same id,
-  /// same link, or same headline), including ones already swiped.
+  /// Adds stories at the end of the deck, skipping any already in it, saved,
+  /// or swiped in this or an earlier session (same id, link or headline).
   /// Returns how many were added.
   int appendFresh(Iterable<FeedItem> incoming) {
     final s = state;
-    final ids = {for (final i in s.items) i.id, for (final i in s.saved) i.id};
-    final titles = {for (final i in s.items) FeedItem.normalizeTitle(i.title)};
+    final ids = {for (final i in s.items) i.id, for (final i in s.saved) i.id, ...s.seen.keys};
+    final titles = {for (final i in s.items) FeedItem.normalizeTitle(i.title), ...s.seenTitles};
     final fresh = <FeedItem>[];
     for (final item in incoming) {
       if (ids.add(item.id) && titles.add(FeedItem.normalizeTitle(item.title))) fresh.add(item);
@@ -157,16 +193,17 @@ class DeckNotifier extends Notifier<DeckState> {
   /// Save / unsave from the article screen or the Saved list.
   void toggleSave(FeedItem item) {
     final s = state;
-    state = s.copyWith(saved: s.isSaved(item.id) ? s.saved.where((i) => i.id != item.id).toList() : [item, ...s.saved]);
+    final nowSaved = !s.isSaved(item.id);
+    state = s.copyWith(saved: nowSaved ? [item, ...s.saved] : s.saved.where((i) => i.id != item.id).toList());
+    unawaited(_store.setSaved(item, nowSaved));
   }
 
   /// Gives onboarding topics a small head start.
   void seedTopics(Iterable<String> topics) {
-    final t = Map<String, double>.from(state.taste);
-    for (final topic in topics) {
-      t['cat:$topic'] = (t['cat:$topic'] ?? 0) + 0.5;
-    }
-    state = state.copyWith(taste: t);
+    final delta = <String, double>{for (final topic in topics) 'cat:$topic': 0.5};
+    if (delta.isEmpty) return;
+    state = state.copyWith(taste: _apply(state.taste, delta, 1));
+    unawaited(_store.adjustTaste(delta));
   }
 
   void resetTaste() {
@@ -177,6 +214,7 @@ class DeckNotifier extends Notifier<DeckState> {
         for (final r in state.history) SwipeRecord(r.item, r.action, const {}, wasSavedBefore: r.wasSavedBefore),
       ],
     );
+    unawaited(_store.clearTaste());
   }
 
   static Map<String, double> _apply(Map<String, double> base, Map<String, double> delta, int sign) {

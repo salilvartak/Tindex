@@ -18,7 +18,7 @@ class LoginScreen extends ConsumerWidget {
         ),
       );
     }
-    ref.read(appStageProvider.notifier).go(AppStage.onboarding);
+    ref.read(appStageProvider.notifier).afterLogin();
   }
 
   @override

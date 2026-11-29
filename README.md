@@ -46,23 +46,26 @@ Sources are listed in `lib/data/sources.dart` (one line each). Every refresh:
 
 ## Status
 
-Milestones 1 and 2 are done: all screens, the swipe deck, light and dark themes, and real stories from
-BBC News, The Guardian, NPR, Al Jazeera, Ars Technica, The Verge and Hacker News.
+Milestones 1 to 3 are done: all screens, the swipe deck, light and dark themes, real stories from
+BBC News, The Guardian, NPR, Al Jazeera, Ars Technica, The Verge and Hacker News, and everything the
+app learns or you choose is saved on the phone.
 Sign-in buttons are placeholders that continue without an account.
 
 | Milestone | State |
 |---|---|
 | 1. Swipe UI, all screens, themes | Done |
 | 2. Real content: RSS + Hacker News fetch, parse, dedupe, cache | Done |
-| 3. Storage: database for saved stories, seen items, taste | Next |
-| 4. Ranking from taste + "Surprise me" exploration | |
+| 3. Storage: database for saved stories, seen items, taste, settings | Done |
+
+| 4. Ranking from taste + "Surprise me" exploration | Next |
 | 5. Accounts / sync (e.g. Firebase), notifications, icon | |
 
 ## Layout
 
 ```
 lib/core      theme tokens (light/dark), shared widgets, sample data
-lib/data      sources list, RSS/Atom parser, Hacker News, repository, cache, topic matching
+lib/data      sources list, RSS/Atom parser, Hacker News, repository, feed cache, topic matching,
+             db/ (SQLite tables) and store.dart (loading and saving)
 lib/domain    FeedItem, DeckNotifier (all deck state), FeedController (fetching), app settings
 lib/features  onboarding (sign in, topics), deck, article, saved, profile, shell (pill nav)
 test          deck logic, swipe race scenarios, end-to-end flow on two screen sizes
@@ -100,6 +103,32 @@ during undo, undo spam, and disposing mid-animation.
     nothing touches state after the app is closed.
 
 `test/feed_controller_test.dart` and the last two tests in `test/swipe_deck_test.dart` cover these.
+
+## What is saved on the phone
+
+SQLite via drift (`lib/data/db/app_database.dart`; regenerate with
+`dart run build_runner build` after changing a table):
+
+| Table | Holds |
+|---|---|
+| `saved_stories` | Stories you saved (whole story, so Saved works offline) |
+| `seen_stories` | Every swiped story and what you did, so it never comes back (kept 45 days, max 5000) |
+| `taste_weights` | What the app has learned: `cat:Tech`, `src:BBC News`, ... |
+| `prefs` | Theme, text size, "Surprise me", sources switched off, onboarding done |
+
+Race-safety rules (`lib/data/store.dart`):
+
+11. **Everything is read once, before the first screen.** A fast feed can't add stories you already
+    swiped, and a returning user never flashes through sign-in.
+12. **The screen is the truth, the disk follows.** Each change is applied in memory immediately and also
+    queued for disk. The queue writes one change at a time in the order they happened, each swipe in a
+    single transaction (seen + saved + taste together), so what's on disk matches what was on screen
+    however fast you swipe or undo.
+13. **A failed write never breaks anything.** It is logged and skipped, and the writes behind it still run.
+    If the database can't be opened at all the app runs without saving.
+
+`test/store_test.dart` covers these, including a random mix of 300 swipes, undos, saves and resets
+checked against the disk, closing and reopening a real database file, and a database that fails every write.
 
 ## Fonts
 

@@ -38,7 +38,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (_done) return; // guard against a double tap seeding twice
     _done = true;
     ref.read(deckProvider.notifier).seedTopics(_picked);
-    ref.read(appStageProvider.notifier).go(AppStage.home);
+    ref.read(appStageProvider.notifier).finishOnboarding();
   }
 
   @override

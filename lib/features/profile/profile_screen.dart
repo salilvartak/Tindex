@@ -85,9 +85,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    _Stat(label: 'Swiped', value: '${deck.history.length}'),
+                    _Stat(label: 'Swiped', value: '${deck.swipedCount}'),
                     const SizedBox(width: 8),
-                    _Stat(label: 'Liked', value: '${deck.count(SwipeAction.like)}'),
+                    _Stat(label: 'Liked', value: '${deck.likedCount}'),
                     const SizedBox(width: 8),
                     _Stat(label: 'Saved', value: '${deck.saved.length}', highlight: true),
                   ],

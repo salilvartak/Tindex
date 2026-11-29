@@ -2,12 +2,37 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme.dart';
+import 'data/store.dart';
 import 'domain/app_state.dart';
 import 'features/onboarding/login_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/shell/home_shell.dart';
 
-void main() => runApp(const ProviderScope(child: TindexApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Read everything saved on the phone before the first screen, so nothing
+  // (a fast feed, the sign-in check) can run ahead of it.
+  AppStore store;
+  StoreSnapshot snapshot;
+  try {
+    final driftStore = DriftStore.open();
+    snapshot = await driftStore.load();
+    store = driftStore;
+  } catch (e) {
+    // If the database can't be opened, the app still works for this session.
+    debugPrint('Tindex: starting without saved data ($e)');
+    store = const NullStore();
+    snapshot = StoreSnapshot.empty;
+  }
+
+  runApp(
+    ProviderScope(
+      overrides: [storeProvider.overrideWithValue(store), snapshotProvider.overrideWithValue(snapshot)],
+      child: const TindexApp(),
+    ),
+  );
+}
 
 class TindexApp extends ConsumerWidget {
   const TindexApp({super.key});
